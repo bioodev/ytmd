@@ -1,16 +1,18 @@
 """Motores de transcripción.
 
 El core no sabe qué hay detrás: solo pide palabras con tiempos. Hoy el motor
-disponible es `vibe-server` (whisper.cpp), que ya viene instalado en este
-equipo. Para la futura API o para otro servidor basta con implementar
-`MotorASR` y registrarlo en `crear_motor`.
+disponible es `whisper-cli` (whisper.cpp con Vulkan y VAD), que ya está
+compilado en este equipo. Para la futura API o para otro servidor basta con
+implementar `MotorASR` y registrarlo en `crear_motor`.
 """
 
 from __future__ import annotations
 
-import re
+import json
+import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Protocol
 
@@ -28,11 +30,22 @@ MODELOS = {
 
 DIRECTORIOS_MODELOS = (
     Path.home() / ".local/share/voxtype/models",
+    Path.home() / ".local/opt/whisper.cpp/models",
+    Path.home() / ".local/share/whisper.cpp/models",
     Path.home() / ".local/share/github.com.thewh1teagle.vibe",
 )
 
-_RE_SALIDA = re.compile(
-    r"\[(\d{1,2}):(\d{2}):(\d{2})\.(\d{3})\s*-->\s*[\d:.]+\]\s*(.*)"
+# Nombres que ha usado el VAD de Silero en las distintas instalaciones.
+NOMBRES_VAD = ("ggml-silero-vad.bin", "ggml-silero-v6.2.0.bin")
+
+# Los tokens especiales de whisper.cpp (BEG, LANG, TIMESTAMP…) llevan ids por
+# encima de este umbral y no forman parte del texto transcrito.
+ID_TOKEN_ESPECIAL = 50257
+
+# Binarios donde suele quedar whisper-cli si no está en el PATH.
+RUTAS_BINARIO = (
+    Path.home() / ".local/opt/whisper.cpp/bin/whisper-cli",
+    Path.home() / ".local/bin/whisper-cli",
 )
 
 
@@ -48,81 +61,149 @@ class MotorASR(Protocol):
         ...
 
 
+def _buscar_en_directorios(archivo: str) -> Path | None:
+    for carpeta in DIRECTORIOS_MODELOS:
+        ruta = carpeta / archivo
+        if ruta.exists():
+            return ruta
+    return None
+
+
 def ruta_modelo(nombre: str) -> Path:
     archivo = MODELOS.get(nombre)
     if archivo is None:
         opciones = ", ".join(sorted(MODELOS))
         raise ErrorASR(f"Modelo desconocido: {nombre}. Opciones: {opciones}.")
-    for carpeta in DIRECTORIOS_MODELOS:
-        ruta = carpeta / archivo
-        if ruta.exists():
-            return ruta
+    ruta = _buscar_en_directorios(archivo)
+    if ruta is not None:
+        return ruta
     buscado = " y ".join(str(c / archivo) for c in DIRECTORIOS_MODELOS)
     raise ErrorASR(f"No encontré {archivo}. Lo busqué en {buscado}.")
 
 
-def parsear_salida_vibe(salida: str) -> list[Palabra]:
-    """Lee las líneas `[hh:mm:ss.mmm --> hh:mm:ss.mmm] palabra`."""
+def ruta_vad() -> Path:
+    """Devuelve el modelo de Silero; el VAD no es opcional para este motor."""
+    for nombre in NOMBRES_VAD:
+        ruta = _buscar_en_directorios(nombre)
+        if ruta is not None:
+            return ruta
+    buscado = " y ".join(str(c) for c in DIRECTORIOS_MODELOS)
+    nombres = " o ".join(NOMBRES_VAD)
+    raise ErrorASR(f"No encontré el VAD ({nombres}). Lo busqué en {buscado}.")
+
+
+def parsear_salida_whisper(datos: dict) -> list[Palabra]:
+    """Convierte el JSON de `whisper-cli -ojf` en palabras con su inicio.
+
+    whisper.cpp parte las palabras en sub-tokens (``" Type"`` + ``"Script"``):
+    el espacio inicial marca una palabra nueva y el resto se le pega. Los
+    tiempos siguen siendo contiguos, así que los párrafos se cortan por
+    puntuación, no por silencios.
+    """
     palabras: list[Palabra] = []
-    for linea in salida.splitlines():
-        m = _RE_SALIDA.match(linea)
-        if not m:
-            continue
-        h, mm, ss, ms, texto = m.groups()
-        texto = texto.strip()
-        if not texto:
-            continue
-        inicio = int(h) * 3600 + int(mm) * 60 + int(ss) + int(ms) / 1000
-        palabras.append(Palabra(inicio=inicio, texto=texto))
+    for segmento in datos.get("transcription", []):
+        actual = ""
+        inicio = 0.0
+        for token in segmento.get("tokens", []):
+            if token.get("id", 0) >= ID_TOKEN_ESPECIAL:
+                continue
+            texto = token.get("text", "")
+            if not texto.strip():
+                continue
+            offset = token.get("offsets", {}).get("from", 0) / 1000
+            if texto.startswith(" ") or not actual:
+                if actual:
+                    palabras.append(Palabra(inicio=inicio, texto=actual))
+                actual = texto.strip()
+                inicio = offset
+            else:
+                actual += texto
+        if actual:
+            palabras.append(Palabra(inicio=inicio, texto=actual))
     return palabras
 
 
-class VibeServerASR:
-    """whisper.cpp a través del binario `vibe-server` que instala Vibe."""
+def _buscar_binario() -> Path:
+    encontrado = shutil.which("whisper-cli")
+    if encontrado:
+        return Path(encontrado)
+    for ruta in RUTAS_BINARIO:
+        if ruta.exists():
+            return ruta
+    raise ErrorASR(
+        "No encontré `whisper-cli`. Compila whisper.cpp o ponlo en el PATH."
+    )
 
-    nombre = "vibe-server"
+
+class WhisperCliASR:
+    """whisper.cpp con VAD a través del binario `whisper-cli`."""
+
+    nombre = "whisper-cli"
 
     def __init__(self, modelo: str = "small") -> None:
-        binario = shutil.which("vibe-server")
-        if binario is None:
-            raise ErrorASR(
-                "No encontré `vibe-server` en el PATH. Instala Vibe o usa otro motor con --asr."
-            )
-        self.binario = binario
+        self.binario = _buscar_binario()
         self.modelo = modelo
         self.ruta = ruta_modelo(modelo)
+        self.vad = ruta_vad()
+
+    def _entorno(self) -> dict[str, str]:
+        """whisper-cli enlaza `libwhisper.so` desde su propio directorio lib."""
+        entorno = os.environ.copy()
+        lib = self.binario.parent.parent / "lib"
+        if lib.is_dir():
+            previo = entorno.get("LD_LIBRARY_PATH")
+            entorno["LD_LIBRARY_PATH"] = f"{lib}:{previo}" if previo else str(lib)
+        return entorno
 
     def transcribir(self, audio: Path, idioma: str, pista: str | None = None) -> list[Palabra]:
-        comando = [
-            self.binario,
-            "transcribe",
-            "--word-timestamps",
-            "-l",
-            idioma,
-            str(self.ruta),
-            str(audio),
-        ]
-        if pista:
-            comando[2:2] = ["--prompt", pista]
+        with tempfile.TemporaryDirectory(prefix="ytmd-asr-") as carpeta:
+            prefijo = Path(carpeta) / "salida"
+            comando = [
+                str(self.binario),
+                "-m", str(self.ruta),
+                "-f", str(audio),
+                "-l", idioma,
+                "-t", str(os.cpu_count() or 4),
+                "--vad",
+                "--vad-model", str(self.vad),
+                "-ojf",
+                "-of", str(prefijo),
+                "-np",
+            ]
+            if pista:
+                comando += ["--prompt", pista]
 
-        proceso = subprocess.run(comando, capture_output=True, text=True)
-        if proceso.returncode != 0:
-            detalle = (proceso.stderr or proceso.stdout).strip().splitlines()
-            cola = " | ".join(detalle[-3:]) if detalle else "sin detalle"
-            raise ErrorASR(f"vibe-server falló (código {proceso.returncode}): {cola}")
+            proceso = subprocess.run(
+                comando, capture_output=True, text=True, env=self._entorno()
+            )
+            if proceso.returncode != 0:
+                detalle = (proceso.stderr or proceso.stdout).strip().splitlines()
+                cola = " | ".join(detalle[-3:]) if detalle else "sin detalle"
+                raise ErrorASR(f"whisper-cli falló (código {proceso.returncode}): {cola}")
 
-        palabras = parsear_salida_vibe(proceso.stdout)
+            salida = prefijo.with_suffix(".json")
+            if not salida.exists():
+                raise ErrorASR("whisper-cli no escribió el JSON de la transcripción.")
+
+            palabras = parsear_salida_whisper(
+                json.loads(salida.read_text(encoding="utf-8"))
+            )
         if not palabras:
-            raise ErrorASR("vibe-server no devolvió texto; revisa el audio o el idioma.")
+            raise ErrorASR("whisper-cli no devolvió texto; revisa el audio o el idioma.")
         return palabras
 
 
 def crear_motor(nombre: str, modelo: str) -> MotorASR:
-    if nombre in {"vibe", "auto"}:
-        return VibeServerASR(modelo=modelo)
+    if nombre in {"whisper", "auto"}:
+        return WhisperCliASR(modelo=modelo)
     if nombre == "openai":
         raise ErrorASR(
             "El motor `openai` todavía no está implementado. Añade una clase que llame a "
             "`/audio/transcriptions` y regístrala en crear_motor()."
         )
-    raise ErrorASR(f"Motor desconocido: {nombre}. Disponibles: vibe, openai.")
+    if nombre == "vibe":
+        raise ErrorASR(
+            "El motor `vibe` se retiró: ignora el VAD y alucina en los silencios. "
+            "Usa `--asr whisper` (whisper-cli con Silero)."
+        )
+    raise ErrorASR(f"Motor desconocido: {nombre}. Disponibles: whisper, openai.")

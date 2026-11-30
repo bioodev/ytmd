@@ -21,9 +21,13 @@ def transcribir_comando(
     url: str = typer.Argument(..., help="URL del video de YouTube."),
     idioma: str = typer.Option("es", "--idioma", "-l", help="Idioma del audio (o 'auto')."),
     modelo: str = typer.Option(
-        "small", "--modelo", help="Modelo whisper.cpp: small, medium, large-v3-turbo…"
+        "large-v3-turbo",
+        "--modelo",
+        help="Modelo whisper.cpp: large-v3-turbo (por defecto), small, medium, large-v3…",
     ),
-    asr: str = typer.Option("vibe", "--asr", help="Motor de transcripción: vibe | openai."),
+    asr: str = typer.Option(
+        "whisper", "--asr", help="Motor de transcripción: whisper (whisper-cli + VAD) | openai."
+    ),
     subs: bool = typer.Option(
         False, "--subs", help="Usar subtítulos automáticos de YouTube si no hay manuales."
     ),

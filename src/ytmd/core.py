@@ -32,8 +32,8 @@ class ErrorYtmd(RuntimeError):
 class Opciones:
     url: str
     idioma: str = "es"
-    modelo: str = "small"
-    motor: str = "vibe"
+    modelo: str = "large-v3-turbo"
+    motor: str = "whisper"
     usar_subs: bool = False
     out: Path | None = None
     conservar_audio: bool = False
@@ -85,8 +85,8 @@ def _palabras_de_segmentos(segmentos: list[Segmento]) -> list[Palabra]:
 def _avisar_riesgos(consola: Console, modelo: str) -> None:
     if modelo in {"large-v3", "large-v3-turbo"}:
         consola.print(
-            "[yellow]Aviso:[/] el modelo large ocupa ~1.6 GB y puede tumbar la GPU "
-            "integrada si hay otro whisper cargado. Se recomienda `small`."
+            "[dim]Nota: el modelo large ocupa ~1.6 GB; si la GPU integrada se cuelga, "
+            "repite con --modelo small.[/]"
         )
     if shutil.which("voxtype") is None:
         return

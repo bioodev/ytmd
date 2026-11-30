@@ -1,4 +1,3 @@
-from ytmd.asr import parsear_salida_vibe
 from ytmd.youtube import parsear_vtt
 
 VTT_MANUAL = """WEBVTT
@@ -39,15 +38,3 @@ def test_vtt_automatico_no_duplica_cues_solapados():
 
 def test_vtt_sin_cues_devuelve_lista_vacia():
     assert parsear_vtt("WEBVTT\n\n") == []
-
-
-def test_parsear_salida_vibe():
-    salida = (
-        "[00:00:01.500 --> 00:00:01.900] Hola\n"
-        "[00:00:01.900 --> 00:00:02.400] mundo\n"
-        "[01:02:03.250 --> 01:02:03.900] final\n"
-    )
-    palabras = parsear_salida_vibe(salida)
-    assert [p.texto for p in palabras] == ["Hola", "mundo", "final"]
-    assert palabras[0].inicio == 1.5
-    assert palabras[2].inicio == 3723.25

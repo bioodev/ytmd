@@ -11,8 +11,11 @@ y API (ver [PROGRESS.md](PROGRESS.md)).
 
 - `ffmpeg` en el PATH.
 - Un motor de transcripción para los videos sin subtítulos utilizables:
-  - **vibe** (por defecto): `vibe-server` y un modelo `ggml-*.bin`, normalmente en
-    `~/.local/share/voxtype/models/` o `~/.local/share/github.com.thewh1teagle.vibe/`.
+  - **whisper-cli** (por defecto): el binario de whisper.cpp con Vulkan y el VAD de
+    Silero. Los modelos `ggml-*.bin` y `ggml-silero-vad.bin` se buscan en
+    `~/.local/share/voxtype/models/`, `~/.local/opt/whisper.cpp/models/` y
+    `~/.local/share/whisper.cpp/models/`. El binario se busca en el PATH o en
+    `~/.local/opt/whisper.cpp/bin/`.
 - `yt-dlp` se instala como dependencia de Python; no hace falta el binario.
 
 ## Instalación
@@ -34,8 +37,8 @@ ytmd "https://youtu.be/ID" --out ./salida --forzar
 | Opción | Descripción |
 |---|---|
 | `--idioma`, `-l` | Idioma del audio (default `es`, admite `auto`). |
-| `--modelo` | Modelo whisper.cpp: `small` (default), `medium`, `large-v3-turbo`… |
-| `--asr` | Motor: `vibe` hoy; `openai` es el punto de extensión. |
+| `--modelo` | `large-v3-turbo` por defecto (mejor calidad); `small` si la iGPU va justa. |
+| `--asr` | Motor: `whisper` (whisper-cli + VAD) por defecto; `openai` es el punto de extensión. |
 | `--subs` | Usa los subtítulos automáticos de YouTube si no hay manuales. |
 | `--conservar-audio` | No borra el audio descargado. |
 | `--out`, `-o` | Carpeta raíz de salida (default `~/transcripciones`). |
@@ -59,12 +62,16 @@ Salida por defecto:
 ## Motores ASR
 
 El core solo conoce el contrato `MotorASR.transcribir(audio, idioma) -> list[Palabra]`
-(ver `src/ytmd/asr.py`). Hoy está implementado `VibeServerASR`; añadir otro
-(p. ej. un endpoint compatible con OpenAI) es una clase nueva y una línea en
-`crear_motor`.
+(ver `src/ytmd/asr.py`). Hoy está implementado `WhisperCliASR`, que ejecuta
+`whisper-cli` con `--vad --vad-model ggml-silero-vad.bin` y lee el JSON de
+`-ojf`. Añadir otro motor (p. ej. un endpoint compatible con OpenAI) es una clase
+nueva y una línea en `crear_motor`.
 
-`vibe-server` es una conveniencia local, no un requisito de arquitectura: la API
-o el MCP pueden usar un motor remoto sin tocar descarga, capítulos ni Markdown.
+El VAD no es opcional: sin él, whisper inventa frases en los silencios y en la
+música. `--pista` se pasa como `--prompt` para nombres propios y jerga.
+
+`whisper-cli` es una dependencia local, no de arquitectura: la API o el MCP
+pueden usar un motor remoto sin tocar descarga, capítulos ni Markdown.
 
 ## Documentación
 
