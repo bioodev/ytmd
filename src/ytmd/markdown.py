@@ -142,7 +142,8 @@ def construir_markdown(
             lineas += ["## Introducción", ""]
         for parrafo in textos:
             marca = formatear_tiempo(parrafo.inicio)
-            enlace = f"{url}?t={int(parrafo.inicio)}"
+            separador = "&" if "?" in url else "?"
+            enlace = f"{url}{separador}t={int(parrafo.inicio)}"
             lineas += [f"[{marca}]({enlace}) {parrafo.texto}", ""]
 
     return "\n".join(lineas).rstrip() + "\n"

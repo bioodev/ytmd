@@ -1,86 +1,157 @@
-# ytmd
+# 🎬 ytmd
 
-Convierte un video de YouTube en un Markdown con su transcripción, capítulos y
-timestamps enlazados al video. Descarga el audio solo si hace falta y lo borra
-al terminar.
+![Python](https://img.shields.io/badge/Python-3.11%2B-green?logo=python) ![whisper.cpp](https://img.shields.io/badge/whisper.cpp-VAD%20Silero-blue) ![yt-dlp](https://img.shields.io/badge/yt--dlp-2026.10.26%2B-blue) ![Licencia](https://img.shields.io/badge/licencia-MIT-green)
 
-**Estado:** CLI v0.1.0 funcional. Pendientes: instalable, glosario post-ASR, MCP
-y API (ver [PROGRESS.md](PROGRESS.md)).
+> Convierte un video de YouTube en un Markdown con su transcripción, capítulos y enlaces a cada momento, transcribiendo en tu propio equipo.
 
-## Requisitos
+## ✨ Qué incluye
 
-- `ffmpeg` en el PATH.
-- Un motor de transcripción para los videos sin subtítulos utilizables:
-  - **whisper-cli** (por defecto): el binario de whisper.cpp con Vulkan y el VAD de
-    Silero. Los modelos `ggml-*.bin` y `ggml-silero-vad.bin` se buscan en
-    `~/.local/share/voxtype/models/`, `~/.local/opt/whisper.cpp/models/` y
-    `~/.local/share/whisper.cpp/models/`. El binario se busca en el PATH o en
-    `~/.local/opt/whisper.cpp/bin/`.
-- `yt-dlp` se instala como dependencia de Python; no hace falta el binario.
+- **Markdown citable:** metadatos, capítulos del video y un enlace al segundo exacto por párrafo.
+- **Subtítulos manuales primero:** si el video los trae, no se descarga audio.
+- **Transcripción local** con [whisper.cpp](https://github.com/ggml-org/whisper.cpp) y VAD de Silero.
+- **Limpieza:** el audio se borra al terminar, salvo que pidas conservarlo.
 
-## Instalación
+## 🔄 Cómo funciona
 
-```bash
-uv sync
-uv run ytmd --help
+```text
+URL del video
+ │
+ ├─▶ subtítulos manuales ───────────────────────────┐
+ ├─▶ subtítulos automáticos (solo con --subs) ──────┤
+ └─▶ audio ─▶ ffmpeg (WAV 16 kHz) ─▶ whisper-cli ───┤
+                                                    ▼
+                                     transcripcion.md + metadata.json
 ```
 
-## Uso
+---
+
+## ⚙️ Requisitos
+
+| | Qué | Para qué |
+|---|---|---|
+| 🐍 | [uv](https://docs.astral.sh/uv/) y Python 3.11 o superior | Instalar y ejecutar `ytmd` |
+| 🎞️ | `ffmpeg` en el PATH | Preparar el audio |
+| 🟨 | [Deno](https://deno.com) 2.3 o superior | `yt-dlp` lo usa para leer YouTube |
+| 🗣️ | `whisper-cli` de whisper.cpp | Transcribir |
+| 🔨 | `git`, `cmake` y un compilador C++ | Compilar whisper.cpp |
+
+## 📥 Instalación
+
+Probado en Linux. En macOS y Windows no se ha probado.
+
+### 1. whisper.cpp y sus modelos
+
+```bash
+git clone https://github.com/ggml-org/whisper.cpp.git
+cd whisper.cpp
+cmake -B build
+cmake --build build -j --config Release
+sh ./models/download-ggml-model.sh large-v3-turbo
+sh ./models/download-vad-model.sh silero-v6.2.0
+```
+
+El modelo `large-v3-turbo` pesa 1,5 GB; `small`, 466 MB. Para usar la GPU con
+Vulkan, compila con `cmake -B build -DGGML_VULKAN=1`.
+
+Desde la misma carpeta, indica a `ytmd` dónde quedaron:
+
+```bash
+export YTMD_WHISPER_CLI="$PWD/build/bin/whisper-cli"
+export YTMD_MODELOS="$PWD/models"
+```
+
+Para que se mantengan, agrega esas dos líneas con las rutas completas a tu `~/.bashrc`.
+
+### 2. ytmd
+
+Desde la carpeta de este repositorio:
+
+```bash
+uv tool install .
+ytmd --help
+```
+
+## 🔧 Configuración
+
+| Variable | Para qué | Obligatoria |
+|---|---|---|
+| `YTMD_WHISPER_CLI` | Ruta de `whisper-cli` | No, si está en el PATH |
+| `YTMD_MODELOS` | Carpeta con los modelos `ggml-*.bin` y el VAD | No, si están en una carpeta habitual |
+
+Sin `YTMD_MODELOS`, los modelos se buscan en `~/.local/share/voxtype/models/`,
+`~/.local/opt/whisper.cpp/models/` y `~/.local/share/whisper.cpp/models/`.
+
+| Opción | Para qué | Por defecto |
+|---|---|---|
+| `--idioma`, `-l` | Idioma del audio (admite `auto`) | `es` |
+| `--modelo` | Modelo de whisper.cpp | `large-v3-turbo` |
+| `--subs` | Usar subtítulos automáticos si no hay manuales | No |
+| `--pista` | Nombres propios y jerga para orientar a whisper | — |
+| `--conservar-audio` | No borrar el audio | No |
+| `--out`, `-o` | Carpeta raíz de salida | `~/transcripciones` |
+| `--forzar` | Sobrescribir la carpeta si ya existe | No |
+
+## 🚀 Uso
 
 ```bash
 ytmd "https://www.youtube.com/watch?v=ID"
-ytmd "https://youtu.be/ID" --modelo large-v3-turbo --conservar-audio
-ytmd "https://youtu.be/ID" --subs          # fuerza subtítulos (aunque sean automáticos)
-ytmd "https://youtu.be/ID" --out ./salida --forzar
+ytmd "https://youtu.be/ID" --modelo small --pista "Rust, WebAssembly, Docker"
 ```
 
-| Opción | Descripción |
-|---|---|
-| `--idioma`, `-l` | Idioma del audio (default `es`, admite `auto`). |
-| `--modelo` | `large-v3-turbo` por defecto (mejor calidad); `small` si la iGPU va justa. |
-| `--asr` | Motor: `whisper` (whisper-cli + VAD) por defecto; `openai` es el punto de extensión. |
-| `--subs` | Usa los subtítulos automáticos de YouTube si no hay manuales. |
-| `--conservar-audio` | No borra el audio descargado. |
-| `--out`, `-o` | Carpeta raíz de salida (default `~/transcripciones`). |
-| `--forzar` | Sobrescribe la carpeta si ya existe. |
-| `--pista` | Texto de contexto para whisper (nombres propios, jerga). |
+Salida (ejemplo):
 
-Salida por defecto:
-
-```
-~/transcripciones/<slug-del-titulo>/
+```text
+~/transcripciones/titulo-del-video/
 ├── transcripcion.md
 └── metadata.json
 ```
 
-## Cómo elige la fuente del texto
+```markdown
+## 00:00 Introducción
+[00:00](https://www.youtube.com/watch?v=ID&t=0) Texto del primer párrafo…
+```
 
-1. Subtítulos **manuales** del idioma pedido (o `es`, o el primero disponible).
-2. Si solo hay **automáticos**: whisper, salvo `--subs`, que usa los de YouTube.
-3. Sin subtítulos: descarga el audio, lo convierte a WAV 16 kHz mono y transcribe.
-
-## Motores ASR
-
-El core solo conoce el contrato `MotorASR.transcribir(audio, idioma) -> list[Palabra]`
-(ver `src/ytmd/asr.py`). Hoy está implementado `WhisperCliASR`, que ejecuta
-`whisper-cli` con `--vad --vad-model ggml-silero-vad.bin` y lee el JSON de
-`-ojf`. Añadir otro motor (p. ej. un endpoint compatible con OpenAI) es una clase
-nueva y una línea en `crear_motor`.
-
-El VAD no es opcional: sin él, whisper inventa frases en los silencios y en la
-música. `--pista` se pasa como `--prompt` para nombres propios y jerga.
-
-`whisper-cli` es una dependencia local, no de arquitectura: la API o el MCP
-pueden usar un motor remoto sin tocar descarga, capítulos ni Markdown.
-
-## Documentación
-
-- [CONTEXT.md](CONTEXT.md) — vocabulario, arquitectura e invariantes.
-- [PROGRESS.md](PROGRESS.md) — estado por fases y pendientes.
-- [docs/decision.md](docs/decision.md) — decisiones de diseño y alternativas descartadas.
-
-## Pruebas
+## 🧪 Pruebas
 
 ```bash
 uv run pytest
 ```
+
+## ⚠️ Limitaciones
+
+- **Términos de YouTube:** descargar audio puede ir contra ellos. Úsalo para fines
+  personales y con videos que tengas derecho a transcribir.
+- Un video por ejecución; sin listas ni canales.
+- No distingue quién habla.
+- La transcripción puede tener errores, sobre todo en nombres técnicos; `--pista` ayuda.
+- YouTube cambia a menudo: si falla la descarga, actualiza `yt-dlp`.
+
+## 🗂️ Estructura
+
+```text
+src/ytmd/
+├── cli.py        ← comandos y opciones
+├── core.py       ← orquesta el proceso completo
+├── youtube.py    ← metadatos, audio y subtítulos
+├── asr.py        ← whisper-cli y lectura de su salida
+├── markdown.py   ← párrafos, capítulos y Markdown
+└── modelos.py    ← tipos de datos
+tests/            ← pruebas
+```
+
+---
+
+## 📚 Referencias
+
+| Proyecto | Uso en `ytmd` |
+|---|---|
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | Transcripción |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Metadatos, audio y subtítulos |
+
+## ⚖️ Licencia
+
+[MIT](LICENSE).
+
+## 👤 Autoría
+
+Proyecto de Enrique Fernández Mora (@bioodev). Se escribió con agentes de IA, bajo su dirección.

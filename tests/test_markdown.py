@@ -70,3 +70,22 @@ def test_markdown_con_frontmatter_y_capitulos():
     assert "## Introducción" in md
     assert "## 00:30 Medio" in md
     assert "[00:30](https://youtu.be/abc?t=30) Después." in md
+
+
+def test_enlace_con_parametros_previos_usa_ampersand():
+    info = InfoVideo(
+        id="abc",
+        titulo="Un video",
+        canal="Canal",
+        url="https://www.youtube.com/watch?v=abc",
+        duracion=60,
+    )
+    md = construir_markdown(
+        info,
+        agrupar(_palabras([(5, "Hola.")])),
+        fuente="whisper",
+        modelo="ggml-small.bin",
+        idioma="es",
+        creado="2026-11-12",
+    )
+    assert "[00:05](https://www.youtube.com/watch?v=abc&t=5) Hola." in md

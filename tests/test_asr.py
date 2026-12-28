@@ -63,3 +63,28 @@ def test_ruta_modelo_busca_en_los_directorios_configurados(tmp_path, monkeypatch
 def test_motor_vibe_se_retiro_con_un_mensaje_util():
     with pytest.raises(asr.ErrorASR, match="se retiró"):
         asr.crear_motor("vibe", "small")
+
+
+def test_variable_ytmd_modelos_tiene_prioridad(tmp_path, monkeypatch):
+    propia = tmp_path / "propia"
+    otra = tmp_path / "otra"
+    for carpeta in (propia, otra):
+        carpeta.mkdir()
+        (carpeta / "ggml-small.bin").write_bytes(b"")
+    monkeypatch.setattr(asr, "DIRECTORIOS_MODELOS", (otra,))
+    monkeypatch.setenv("YTMD_MODELOS", str(propia))
+    assert asr.ruta_modelo("small") == propia / "ggml-small.bin"
+
+
+def test_variable_ytmd_whisper_cli_elige_el_binario(tmp_path, monkeypatch):
+    binario = tmp_path / "whisper-cli"
+    binario.write_text("")
+    binario.chmod(0o755)
+    monkeypatch.setenv("YTMD_WHISPER_CLI", str(binario))
+    assert asr._buscar_binario() == binario
+
+
+def test_variable_ytmd_whisper_cli_mal_puesta_falla(tmp_path, monkeypatch):
+    monkeypatch.setenv("YTMD_WHISPER_CLI", str(tmp_path / "no-existe"))
+    with pytest.raises(asr.ErrorASR, match="YTMD_WHISPER_CLI"):
+        asr._buscar_binario()

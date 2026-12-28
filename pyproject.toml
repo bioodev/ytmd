@@ -3,6 +3,8 @@ name = "ytmd"
 version = "0.1.0"
 description = "Convierte un video de YouTube en Markdown con su transcripción, capítulos y timestamps."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Enrique Fernández Mora", email = "99371693+bioodev@users.noreply.github.com" }
 ]
@@ -11,7 +13,7 @@ dependencies = [
     "pydantic>=2.14.3",
     "rich>=15.0.0",
     "typer>=0.29.1",
-    "yt-dlp>=2026.10.26",
+    "yt-dlp[default]>=2026.10.26",
 ]
 
 [project.scripts]

@@ -1,8 +1,8 @@
 """Motores de transcripción.
 
 El core no sabe qué hay detrás: solo pide palabras con tiempos. Hoy el motor
-disponible es `whisper-cli` (whisper.cpp con Vulkan y VAD), que ya está
-compilado en este equipo. Para la futura API o para otro servidor basta con
+disponible es `whisper-cli` (whisper.cpp con Vulkan y VAD), que se compila
+aparte (ver README). Para la futura API o para otro servidor basta con
 implementar `MotorASR` y registrarlo en `crear_motor`.
 """
 
@@ -32,7 +32,6 @@ DIRECTORIOS_MODELOS = (
     Path.home() / ".local/share/voxtype/models",
     Path.home() / ".local/opt/whisper.cpp/models",
     Path.home() / ".local/share/whisper.cpp/models",
-    Path.home() / ".local/share/github.com.thewh1teagle.vibe",
 )
 
 # Nombres que ha usado el VAD de Silero en las distintas instalaciones.
@@ -61,8 +60,16 @@ class MotorASR(Protocol):
         ...
 
 
+def _directorios_modelos() -> tuple[Path, ...]:
+    """Carpetas donde buscar modelos; `YTMD_MODELOS` va primero."""
+    propia = os.environ.get("YTMD_MODELOS")
+    if propia:
+        return (Path(propia).expanduser(), *DIRECTORIOS_MODELOS)
+    return DIRECTORIOS_MODELOS
+
+
 def _buscar_en_directorios(archivo: str) -> Path | None:
-    for carpeta in DIRECTORIOS_MODELOS:
+    for carpeta in _directorios_modelos():
         ruta = carpeta / archivo
         if ruta.exists():
             return ruta
@@ -77,7 +84,7 @@ def ruta_modelo(nombre: str) -> Path:
     ruta = _buscar_en_directorios(archivo)
     if ruta is not None:
         return ruta
-    buscado = " y ".join(str(c / archivo) for c in DIRECTORIOS_MODELOS)
+    buscado = " y ".join(str(c / archivo) for c in _directorios_modelos())
     raise ErrorASR(f"No encontré {archivo}. Lo busqué en {buscado}.")
 
 
@@ -87,7 +94,7 @@ def ruta_vad() -> Path:
         ruta = _buscar_en_directorios(nombre)
         if ruta is not None:
             return ruta
-    buscado = " y ".join(str(c) for c in DIRECTORIOS_MODELOS)
+    buscado = " y ".join(str(c) for c in _directorios_modelos())
     nombres = " o ".join(NOMBRES_VAD)
     raise ErrorASR(f"No encontré el VAD ({nombres}). Lo busqué en {buscado}.")
 
@@ -124,6 +131,12 @@ def parsear_salida_whisper(datos: dict) -> list[Palabra]:
 
 
 def _buscar_binario() -> Path:
+    indicado = os.environ.get("YTMD_WHISPER_CLI")
+    if indicado:
+        ruta = Path(indicado).expanduser()
+        if ruta.is_file() and os.access(ruta, os.X_OK):
+            return ruta
+        raise ErrorASR(f"YTMD_WHISPER_CLI no apunta a un ejecutable: {ruta}")
     encontrado = shutil.which("whisper-cli")
     if encontrado:
         return Path(encontrado)
@@ -131,7 +144,8 @@ def _buscar_binario() -> Path:
         if ruta.exists():
             return ruta
     raise ErrorASR(
-        "No encontré `whisper-cli`. Compila whisper.cpp o ponlo en el PATH."
+        "No encontré `whisper-cli`. Compila whisper.cpp y ponlo en el PATH, "
+        "o indica su ruta en YTMD_WHISPER_CLI."
     )
 
 

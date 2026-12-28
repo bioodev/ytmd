@@ -26,7 +26,7 @@ def transcribir_comando(
         help="Modelo whisper.cpp: large-v3-turbo (por defecto), small, medium, large-v3…",
     ),
     asr: str = typer.Option(
-        "whisper", "--asr", help="Motor de transcripción: whisper (whisper-cli + VAD) | openai."
+        "whisper", "--asr", help="Motor de transcripción. Hoy solo existe whisper (whisper-cli + VAD)."
     ),
     subs: bool = typer.Option(
         False, "--subs", help="Usar subtítulos automáticos de YouTube si no hay manuales."
