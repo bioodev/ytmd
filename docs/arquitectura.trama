@@ -41,9 +41,17 @@ nodo md [salida] transcripcion.md
 
 url -> descarga
 descarga -> subs
+  ruta: 2
 descarga -> asr
+  ruta: 1
 subs -> md
+  ruta: 2
 asr -> md
+  ruta: 1
 
+leyenda: 1 | Sin subtítulos: transcribe el audio
+leyenda: 2 | Con subtítulos: no descarga audio
+cifra: 24 | pruebas | tools
+cifra: 6 | modelos | robot-outline
 limite: Un video por vez | alert-circle-outline
 limite: No distingue quién habla | alert-circle-outline
