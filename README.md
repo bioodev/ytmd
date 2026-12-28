@@ -9,6 +9,8 @@
 - **Markdown citable:** metadatos, capítulos del video y un enlace al segundo exacto por párrafo.
 - **Subtítulos manuales primero:** si el video los trae, no se descarga audio.
 - **Transcripción local** con [whisper.cpp](https://github.com/ggml-org/whisper.cpp) y VAD de Silero.
+- **Menos texto inventado:** el VAD salta los silencios y un filtro descarta créditos de
+  subtítulos falsos, otras escrituras y bucles. Cada descarte se muestra en pantalla.
 - **Limpieza:** el audio se borra al terminar, salvo que pidas conservarlo.
 
 ## 🔄 Cómo funciona
@@ -128,6 +130,7 @@ src/ytmd/
 ├── core.py       ← orquesta el proceso completo
 ├── youtube.py    ← metadatos, audio y subtítulos
 ├── asr.py        ← whisper-cli y lectura de su salida
+├── filtro.py     ← descarta texto inventado
 ├── markdown.py   ← párrafos, capítulos y Markdown
 └── modelos.py    ← tipos de datos
 tests/            ← pruebas

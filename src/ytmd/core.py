@@ -166,6 +166,8 @@ def transcribir(opciones: Opciones, consola: Console | None = None) -> Path:
             )
             with consola.status("Transcribiendo…"):
                 palabras = motor.transcribir(wav, opciones.idioma, opciones.pista)
+            for motivo, texto in getattr(motor, "descartados", []):
+                consola.print(f"Descartado ({motivo}): {texto}", style="dim", markup=False)
 
         if not palabras:
             raise ErrorYtmd("No se obtuvo texto: el video puede estar en silencio o fallar el motor.")

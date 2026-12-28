@@ -16,6 +16,7 @@ import tempfile
 from pathlib import Path
 from typing import Protocol
 
+from .filtro import filtrar_segmentos
 from .modelos import Palabra
 
 # Modelos que whisper.cpp entiende, con el nombre del archivo ggml.
@@ -99,7 +100,11 @@ def ruta_vad() -> Path:
     raise ErrorASR(f"No encontré el VAD ({nombres}). Lo busqué en {buscado}.")
 
 
-def parsear_salida_whisper(datos: dict) -> list[Palabra]:
+def parsear_salida_whisper(
+    datos: dict,
+    idioma: str = "es",
+    descartados: list[tuple[str, str]] | None = None,
+) -> list[Palabra]:
     """Convierte el JSON de `whisper-cli -ojf` en palabras con su inicio.
 
     whisper.cpp parte las palabras en sub-tokens (``" Type"`` + ``"Script"``):
@@ -107,8 +112,21 @@ def parsear_salida_whisper(datos: dict) -> list[Palabra]:
     tiempos siguen siendo contiguos, así que los párrafos se cortan por
     puntuación, no por silencios.
     """
+    segmentos = datos.get("transcription", [])
+    textos = [
+        "".join(
+            t.get("text", "")
+            for t in s.get("tokens", [])
+            if t.get("id", 0) < ID_TOKEN_ESPECIAL
+        )
+        for s in segmentos
+    ]
+    conservados, fuera = filtrar_segmentos(textos, idioma)
+    if descartados is not None:
+        descartados.extend(fuera)
+
     palabras: list[Palabra] = []
-    for segmento in datos.get("transcription", []):
+    for segmento in (segmentos[i] for i in conservados):
         actual = ""
         inicio = 0.0
         for token in segmento.get("tokens", []):
@@ -159,6 +177,7 @@ class WhisperCliASR:
         self.modelo = modelo
         self.ruta = ruta_modelo(modelo)
         self.vad = ruta_vad()
+        self.descartados: list[tuple[str, str]] = []
 
     def _entorno(self) -> dict[str, str]:
         """whisper-cli enlaza `libwhisper.so` desde su propio directorio lib."""
@@ -180,6 +199,7 @@ class WhisperCliASR:
                 "-t", str(os.cpu_count() or 4),
                 "--vad",
                 "--vad-model", str(self.vad),
+                "-sns",
                 "-ojf",
                 "-of", str(prefijo),
                 "-np",
@@ -200,7 +220,9 @@ class WhisperCliASR:
                 raise ErrorASR("whisper-cli no escribió el JSON de la transcripción.")
 
             palabras = parsear_salida_whisper(
-                json.loads(salida.read_text(encoding="utf-8"))
+                json.loads(salida.read_text(encoding="utf-8")),
+                idioma,
+                self.descartados,
             )
         if not palabras:
             raise ErrorASR("whisper-cli no devolvió texto; revisa el audio o el idioma.")
