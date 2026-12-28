@@ -107,6 +107,15 @@ Salida (ejemplo):
 [00:00](https://www.youtube.com/watch?v=ID&t=0) Texto del primer párrafo…
 ```
 
+## 🤖 Skill para agentes
+
+[skill/SKILL.md](skill/SKILL.md) le enseña a un agente a transcribir y resumir videos con `ytmd`. Para Claude Code:
+
+```bash
+mkdir -p ~/.claude/skills/ytmd
+cp skill/SKILL.md ~/.claude/skills/ytmd/
+```
+
 ## 🧪 Pruebas
 
 ```bash
@@ -133,6 +142,7 @@ src/ytmd/
 ├── filtro.py     ← descarta texto inventado
 ├── markdown.py   ← párrafos, capítulos y Markdown
 └── modelos.py    ← tipos de datos
+skill/            ← instrucciones para agentes
 tests/            ← pruebas
 ```
 
