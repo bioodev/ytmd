@@ -1,0 +1,49 @@
+trama 1
+id: ytmd
+tipo: arquitectura
+titulo: ytmd
+subtitulo: De un video de YouTube a un Markdown con enlaces a cada momento
+fuente: src/ytmd/
+icono: text-box-outline
+autor: bioodev
+fecha: dic 2026
+
+insignia: Python 3.11+ | console
+insignia: licencia MIT | license
+
+zona entrada : ENTRADA
+  icono: monitor
+  color: 1
+zona nucleo : EN TU EQUIPO
+  icono: package-variant-closed
+  color: 2
+zona salida : RESULTADO
+  icono: text-box-outline
+  color: 3
+
+nodo url [entrada] URL del video
+  detalle: YouTube
+  icono: monitor
+nodo descarga [nucleo] yt-dlp
+  detalle: datos, capítulos y audio
+  icono: package-variant-closed
+nodo subs [nucleo] Subtítulos
+  detalle: si el video los trae
+  icono: text-box-outline
+  columna: 2
+nodo asr [nucleo] whisper.cpp
+  detalle: VAD Silero
+  icono: robot-outline
+  columna: 2
+nodo md [salida] transcripcion.md
+  detalle: y metadata.json
+  icono: text-box-outline
+
+url -> descarga
+descarga -> subs
+descarga -> asr
+subs -> md
+asr -> md
+
+limite: Un video por vez | alert-circle-outline
+limite: No distingue quién habla | alert-circle-outline

@@ -13,15 +13,9 @@
 
 ## 🔄 Cómo funciona
 
-```text
-URL del video
- │
- ├─▶ subtítulos manuales ───────────────────────────┐
- ├─▶ subtítulos automáticos (solo con --subs) ──────┤
- └─▶ audio ─▶ ffmpeg (WAV 16 kHz) ─▶ whisper-cli ───┤
-                                                    ▼
-                                     transcripcion.md + metadata.json
-```
+![Arquitectura: yt-dlp lee el video; si trae subtítulos se usan y, si no, whisper.cpp transcribe el audio; el resultado es transcripcion.md y metadata.json](docs/img/arquitectura.png)
+
+Los subtítulos manuales tienen prioridad. Los automáticos solo se usan con `--subs`. El diagrama se genera con [Trama](https://github.com/bioodev/trama) desde [docs/arquitectura.trama](docs/arquitectura.trama).
 
 ---
 
